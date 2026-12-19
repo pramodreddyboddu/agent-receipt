@@ -3,13 +3,14 @@
 #
 # This file is the published action. It is not a workflow. The copy-in
 # drop-in under examples/github/ is a different, older recipe.
-# Install is `npx --yes @pramodreddyboddu/agent-receipt@<exact version>`.
-# The default pin is 1.0.61. `latest` is rejected. The token is passed
-# only as GITHUB_TOKEN and is never printed.
+# Default: build and run the CLI from this action checkout. That works
+# before the matching npm version is published. An explicit `version`
+# installs `@pramodreddyboddu/agent-receipt@<x.y.z>` with npx. `latest`
+# is rejected. The token is passed only as GITHUB_TOKEN and is never printed.
 name: Agent Receipt
 description: >-
   Gate a pull request on agent receipts and post a sticky summary comment.
-  Runs an exact pinned agent-receipt version, never latest.
+  Runs this action's CLI by default. An optional version pin uses npm, never latest.
 
 branding:
   icon: shield
@@ -17,9 +18,9 @@ branding:
 
 inputs:
   version:
-    description: Exact agent-receipt version to run via npx (x.y.z). Never latest.
+    description: Optional exact npm version (x.y.z). Empty runs the CLI from this action checkout. Never latest.
     required: false
-    default: "1.0.61"
+    default: ""
   command:
     description: gate (default), verify, or attest-verify.
     required: false
@@ -110,15 +111,15 @@ runs:
         GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
         set -eu
-        # Exact pin only. npx @pramodreddyboddu/agent-receipt@<x.y.z>. Never latest.
+        # Empty version runs this checkout. An explicit pin is npx x.y.z. Never latest.
         case "${AR_VERSION:-}" in
-          ''|latest|*latest*)
-            echo "agent-receipt version must be an exact x.y.z pin. Never latest." >&2
+          latest|*latest*)
+            echo "agent-receipt version must be empty or an exact x.y.z pin. Never latest." >&2
             exit 1
             ;;
         esac
-        if ! printf '%s\n' "$AR_VERSION" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
-          echo "agent-receipt version must be an exact x.y.z pin. Never latest." >&2
+        if [ -n "${AR_VERSION:-}" ] && ! printf '%s\n' "$AR_VERSION" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
+          echo "agent-receipt version must be empty or an exact x.y.z pin. Never latest." >&2
           exit 1
         fi
         case "${AR_COMMAND:-}" in
@@ -202,8 +203,22 @@ runs:
           args+=(--certificate-oidc-issuer "$AR_ISSUER")
         fi
         set +e
-        npx --yes "@pramodreddyboddu/agent-receipt@${AR_VERSION}" "${args[@]}" > "$json"
-        code=$?
+        if [ -z "${AR_VERSION:-}" ]; then
+          action_root="${GITHUB_ACTION_PATH:-}"
+          if [ -z "$action_root" ] || [ ! -f "$action_root/bin/agent-receipt.js" ]; then
+            echo "agent-receipt action checkout is missing. Set version to a published x.y.z, or run this action from the repository." >&2
+            exit 1
+          fi
+          if [ ! -f "$action_root/dist/cli.js" ]; then
+            echo "Building agent-receipt from the action checkout." >&2
+            (cd "$action_root" && npm ci && npm run build) >&2
+          fi
+          node "$action_root/bin/agent-receipt.js" "${args[@]}" > "$json"
+          code=$?
+        else
+          npx --yes "@pramodreddyboddu/agent-receipt@${AR_VERSION}" "${args[@]}" > "$json"
+          code=$?
+        fi
         set -e
         set +e
         node - "$json" <<'NODE'

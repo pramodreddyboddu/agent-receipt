@@ -1,9 +1,11 @@
 # GitHub Action
 
 `action.yml` at the repository root is a composite action. One `uses:` line
-checks agent receipts on a pull request and posts a summary comment. It
-installs an exact version with `npx` (`@pramodreddyboddu/agent-receipt@1.0.61`
-by default). `latest` is rejected. The token is passed only as `GITHUB_TOKEN`
+checks agent receipts on a pull request and posts a summary comment. With
+`version` left empty, the action builds and runs the CLI from the ref you
+`uses:`. That path works while npm still serves an older package. Set
+`version` to an exact `x.y.z` to install `@pramodreddyboddu/agent-receipt`
+with `npx`. `latest` is rejected. The token is passed only as `GITHUB_TOKEN`
 and is never printed.
 
 The snippets below are documentation. They are not installed under
@@ -30,7 +32,7 @@ permissions:
 
 steps:
   - uses: actions/checkout@v4
-  - uses: pramodreddyboddu/agent-receipt@v1
+  - uses: pramodreddyboddu/agent-receipt@main
     with:
       command: gate
       fail-on: high
@@ -53,7 +55,7 @@ permissions:
 
 steps:
   - uses: actions/checkout@v4
-  - uses: pramodreddyboddu/agent-receipt@v1
+  - uses: pramodreddyboddu/agent-receipt@main
     with:
       command: gate
       fail-on: medium
@@ -78,7 +80,7 @@ permissions:
 
 steps:
   - uses: actions/checkout@v4
-  - uses: pramodreddyboddu/agent-receipt@v1
+  - uses: pramodreddyboddu/agent-receipt@main
     with:
       command: gate
       fail-on: high
@@ -106,7 +108,7 @@ permissions:
 
 steps:
   - uses: actions/checkout@v4
-  - uses: pramodreddyboddu/agent-receipt@v1
+  - uses: pramodreddyboddu/agent-receipt@main
     with:
       command: attest-verify
       receipts: .agent-receipt/receipts/*.sigstore.json
@@ -127,7 +129,7 @@ permissions:
 
 steps:
   - uses: actions/checkout@v4
-  - uses: pramodreddyboddu/agent-receipt@v1
+  - uses: pramodreddyboddu/agent-receipt@main
     with:
       command: verify
       require-signature: true
@@ -146,7 +148,8 @@ steps:
 | `comment-url` | Comment URL, empty when nothing was posted |
 
 The step exits non-zero when the gate fails. Invalid inputs (a version that
-is not `x.y.z`, an unknown command, a bad `fail-on`) exit 1 before `npx`.
+is neither empty nor `x.y.z`, an unknown command, a bad `fail-on`) exit 1
+before the CLI runs.
 
 ## Marketplace checklist
 
@@ -154,10 +157,10 @@ Do this when cutting a release. This repository does not create the tag or
 the Marketplace listing from CI.
 
 1. Land the change on `main`. The root `action.yml` must be on that commit.
-2. Tag the release `v1.0.61` (the same version as `package.json`). Push the tag. Do not force-push.
+2. Tag the release `v1.0.63` (the same version as `package.json`). Push the tag. Do not force-push.
 3. Move the major tag `v1` to that commit so `uses: pramodreddyboddu/agent-receipt@v1` stays current. Push `v1`.
-4. Open the GitHub release for `v1.0.61`. Marketplace reads `action.yml` from the tag (`name`, `description`, `branding.icon`, `branding.color`).
+4. Open the GitHub release for `v1.0.63`. Marketplace reads `action.yml` from the tag (`name`, `description`, `branding.icon`, `branding.color`).
 5. Publish the listing from the release page. The icon is `shield` and the color is `blue`.
 6. Confirm a pull request in a throwaway repo with `permissions: pull-requests: write` posts one comment, and a second run updates that comment instead of adding another.
 
-Pin consumers to `@v1` or to `@v1.0.61`. Do not point them at a branch.
+Pin consumers to `@v1` or to `@v1.0.63`. Do not point them at a branch. Until those tags exist, `uses: pramodreddyboddu/agent-receipt@main` runs the CLI from that commit.

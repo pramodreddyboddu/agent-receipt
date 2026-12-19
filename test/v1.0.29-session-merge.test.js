@@ -170,7 +170,6 @@ describe('v1.0.29 cross-host session merge', () => {
 
   const NESTED_HOST = 'hostA-secret';
   const NESTED_AWS = 'AKIAIOSFODNN7EXAMPLE';
-  const NESTED_OMIT = '[REDACTED — nested receipt/index body omitted]';
   const GIT_CLEAN = {
     GIT_CONFIG_GLOBAL: '/dev/null',
     GIT_CONFIG_SYSTEM: '/dev/null',
@@ -227,13 +226,13 @@ describe('v1.0.29 cross-host session merge', () => {
     assert.match(changelog, /npm Trusted Publishing/);
     assert.match(changelog, /does not publish to npm/);
     const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-    assert.equal(pkg.version, '1.0.61');
+    assert.equal(pkg.version, '1.0.63');
     assert.equal(pkg.dependencies, undefined);
     const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8'));
-    assert.equal(lock.version, '1.0.61');
-    assert.equal(lock.packages[''].version, '1.0.61');
+    assert.equal(lock.version, '1.0.63');
+    assert.equal(lock.packages[''].version, '1.0.63');
     assert.equal(lock.packages[''].dependencies, undefined);
-    assert.match(readFileSync(join(root, 'src', 'lib', 'version.ts'), 'utf8'), /1\.0\.61/);
+    assert.match(readFileSync(join(root, 'src', 'lib', 'version.ts'), 'utf8'), /1\.0\.63/);
     const schema = JSON.parse(readFileSync(join(root, 'docs', 'session-package.schema.json'), 'utf8'));
     assert.equal(schema.properties.kind.const, 'agent-receipt-session');
     assert.equal(schema.properties.version.const, 1);
@@ -340,7 +339,7 @@ describe('v1.0.29 cross-host session merge', () => {
 
     const report = exportSession(dir, session, ['--out', 'again-mask']);
     assert.equal(report.command, 'session-export');
-    assert.equal(report.version, '1.0.61');
+    assert.equal(report.version, '1.0.63');
     assert.equal(report.ok, true);
     assert.equal(report.exitCode, 0);
     assert.equal(report.session, session);
@@ -352,7 +351,7 @@ describe('v1.0.29 cross-host session merge', () => {
     const manifest = JSON.parse(readFileSync(report.manifestPath, 'utf8'));
     assert.equal(manifest.kind, 'agent-receipt-session');
     assert.equal(manifest.version, 1);
-    assert.equal(manifest.cliVersion, '1.0.61');
+    assert.equal(manifest.cliVersion, '1.0.63');
     assert.equal(manifest.session, session);
     assert.equal(manifest.receiptCount, 2);
     assert.equal(manifest.includeHost, false);
@@ -443,7 +442,7 @@ describe('v1.0.29 cross-host session merge', () => {
     assert.equal(manifestSig.fingerprint, keys.fingerprint);
     assert.doesNotMatch(readFileSync(report.manifestSigPath, 'utf8'), /PRIVATE KEY/);
     const manifest = JSON.parse(readFileSync(report.manifestPath, 'utf8'));
-    assert.equal(manifest.cliVersion, '1.0.61');
+    assert.equal(manifest.cliVersion, '1.0.63');
     for (const entry of manifest.receipts) {
       assert.equal(entry.signed, true);
       assert.equal(entry.fingerprint, keys.fingerprint);
@@ -551,7 +550,7 @@ describe('v1.0.29 cross-host session merge', () => {
     assert.equal(imported.code, 0, imported.out + imported.err);
     const body = parseJson(imported.out);
     assert.equal(body.ok, true);
-    assert.equal(body.version, '1.0.61');
+    assert.equal(body.version, '1.0.63');
     assert.equal(body.copied, 2);
     assert.equal(body.skipped, 0);
     assert.equal(body.conflicts, 0);
@@ -761,8 +760,12 @@ describe('v1.0.29 cross-host session merge', () => {
     const parent = bodies.find((md) => field(md, 'Agent') === 'parent');
     assert.ok(child, 'child receipt');
     assert.ok(parent, 'parent receipt');
-    assert.match(child, new RegExp(NESTED_HOST));
+    // The parent receipt stays in the store. Capture drops `.agent-receipt/**`,
+    // so the child body does not copy that host line forward.
+    assert.equal(child.includes('.agent-receipt/receipts/'), false);
+    assert.equal(child.includes(NESTED_HOST), false);
     assert.match(child, new RegExp(NESTED_AWS));
+    assert.match(parent, new RegExp(NESTED_HOST));
     assert.match(parent, new RegExp(NESTED_AWS));
     return { child, parent };
   }
@@ -775,17 +778,20 @@ describe('v1.0.29 cross-host session merge', () => {
     assert.equal(countHits(exported.packagePath, NESTED_AWS), 0);
     const manifest = JSON.parse(readFileSync(exported.manifestPath, 'utf8'));
     assert.equal(manifest.includeHost, false);
-    let omitted = 0;
     for (const entry of manifest.receipts) {
       const text = readFileSync(join(exported.packagePath, entry.path), 'utf8');
-      if (text.includes(NESTED_OMIT)) omitted += 1;
+      assert.equal(text.includes(NESTED_HOST), false);
+      assert.equal(text.includes(NESTED_AWS), false);
       assert.equal(entry.originalFingerprint, null);
       assert.equal(entry.resignedBy, null);
       assert.equal(entry.fingerprint, null);
       const checked = parseJson(cli(unsigned, ['verify', join(exported.packagePath, entry.path), '--json']));
       assert.equal(checked.ok, true, checked.reason || '');
     }
-    assert.ok(omitted >= 1);
+    // Capture no longer copies receipt bodies forward. Export still has to
+    // keep the planted host and AWS key out of the package.
+    assert.equal(countHits(exported.packagePath, NESTED_HOST), 0);
+    assert.equal(countHits(exported.packagePath, NESTED_AWS), 0);
     const dest = initRepo();
     const imported = cliResult(dest, ['session', 'import', exported.packagePath, '--json']);
     assert.equal(imported.code, 0, imported.out + imported.err);

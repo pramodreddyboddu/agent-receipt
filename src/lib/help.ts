@@ -18,15 +18,16 @@ Options:
 
 \`--org\` and \`--policy\` are the same path. No network.
 
-Missing \`.agent-receipt.yml\`: write the usual init file with \`redact: true\`
-and \`failOn: high\` enabled (not commented), plus setup notes.
+Missing \`.agent-receipt.yml\`: write the usual init file. \`redact\` and
+\`failOn\` stay commented until \`init --org\`. Setup notes are written too.
+The default ignore list includes \`.agent-receipt/**\`.
 
-Existing file: merge in place. Every active \`redact\` / \`failOn\` line is set
-to those values. A commented \`# redact:\` or \`# failOn:\` line is uncommented
-only when that key has no active line. A missing key is appended.
-\`ignore\`, \`riskAllowlist\`, \`outDir\`, retention keys (\`maxCount\`,
-\`maxAgeDays\`), \`sign\`, and other comments stay. Re-running when both keys are
-already set exits 0 and does not rewrite them.
+\`init --org\` on an existing file merges in place. Every active \`redact\` /
+\`failOn\` line is set to those values. A commented \`# redact:\` or
+\`# failOn:\` line is uncommented only when that key has no active line. A
+missing key is appended. \`ignore\`, \`riskAllowlist\`, \`outDir\`, retention
+keys (\`maxCount\`, \`maxAgeDays\`), \`sign\`, and other comments stay.
+Re-running when both keys are already set exits 0 and does not rewrite them.
 
 \`init --org\` does not set \`sign\`. Keys may be absent. After
 \`agent-receipt keygen\` and \`agent-receipt trust add --self\`, add

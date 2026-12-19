@@ -21,28 +21,34 @@ CA and not PKI. The private key stays under `.agent-receipt/keys/`.
 
 Requires **Node.js ≥ 20** and `git` on `PATH`.
 
-```bash
-# Once the package is public on npm:
-npm i -g @pramodreddyboddu/agent-receipt
+The current CLI is **1.0.63** on `main`. The npm package
+`@pramodreddyboddu/agent-receipt` is still **1.0.3** until this cut is
+published. Install from GitHub to get the current commands.
 
-# Or from GitHub (works before / without npm publish):
+```bash
+# Current CLI, from GitHub:
 npm install -g github:pramodreddyboddu/agent-receipt
 
 # One-shot without a global install:
 npx github:pramodreddyboddu/agent-receipt doctor
+
+# Published npm package (1.0.3 — wrap, verify, history, doctor):
+npm i -g @pramodreddyboddu/agent-receipt@1.0.3
 ```
 
 Dev dependency in a repo:
 
 ```bash
-npm install -D @pramodreddyboddu/agent-receipt
-# or: npm install -D github:pramodreddyboddu/agent-receipt
+npm install -D github:pramodreddyboddu/agent-receipt
+# After the matching npm publish:
+# npm install -D @pramodreddyboddu/agent-receipt
 ```
 
 ## GitHub Action
 
-Gate a pull request with one `uses:` line. The action runs a pinned
-`agent-receipt` (`1.0.61` by default, never `latest`) and posts a sticky
+Gate a pull request with one `uses:` line. By default the action builds and
+runs the CLI from the ref you `uses:`. An optional `version` input installs
+that exact npm release. `latest` is rejected. The step posts a sticky
 summary comment.
 
 ```yaml
@@ -52,7 +58,7 @@ permissions:
 
 steps:
   - uses: actions/checkout@v4
-  - uses: pramodreddyboddu/agent-receipt@v1
+  - uses: pramodreddyboddu/agent-receipt@main
     with:
       fail-on: high
       comment: on
@@ -505,7 +511,7 @@ Team install, CI gates, audit log, retention, and what not to put in receipts:
 [`examples/org-policy.yml`](examples/org-policy.yml). Drop-in PR gate:
 [`examples/github/action.yml`](examples/github/action.yml) (copy to
 `.github/actions/agent-receipt/`; `install` pin
-`github:pramodreddyboddu/agent-receipt#v1.0.61`, optional `prove`, optional
+`github:pramodreddyboddu/agent-receipt#v1.0.63`, optional `prove`, optional
 `sign`, optional `require-sig`, optional `trusted-keys`) and
 [`examples/github/pr-gate.yml`](examples/github/pr-gate.yml) (prove after a
 green gate, optional temp keygen + `trust add --self` when `trusted-keys`
@@ -554,6 +560,7 @@ ignore:
   - node_modules/**
   - dist/**
   - coverage/**
+  - .agent-receipt/**
   # optional lockfile noise:
   # - "*.lock"
   # - package-lock.json
