@@ -101,7 +101,7 @@ const DEFAULTS: AgentReceiptConfig = {
   defaultAgent: 'agent',
   defaultCommits: 1,
   fullDiffs: false,
-  ignore: ['node_modules/**', 'dist/**', 'coverage/**'],
+  ignore: ['node_modules/**', 'dist/**', 'coverage/**', '.agent-receipt/**'],
   riskAllowlist: [],
   redact: false,
   sign: false,
@@ -503,13 +503,17 @@ defaultCommits: 1
 fullDiffs: false
 
 # Path globs excluded from risk / summary / file tables (noise).
-# node_modules / dist / coverage are defaults; add lockfile noise if desired:
+# node_modules / dist / coverage / .agent-receipt are defaults.
+# Capture also drops .agent-receipt/** even if this list omits it, so
+# receipts, the audit log, and local keys stay out of the next receipt.
+# Add lockfile noise if desired:
 #   - "*.lock"
 #   - package-lock.json
 ignore:
   - node_modules/**
   - dist/**
   - coverage/**
+  - .agent-receipt/**
 
 # Risk findings to suppress (code, code:pathGlob, or *:pathGlob).
 # Examples:

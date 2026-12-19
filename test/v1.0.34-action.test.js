@@ -366,7 +366,7 @@ describe('v1.0.40 GitHub Action and pr-comment', { concurrency: 1 }, () => {
     ]) {
       assert.ok(action.inputs[key], `missing input ${key}`);
     }
-    assert.equal(action.inputs.version.default, '1.0.61');
+    assert.equal(action.inputs.version.default, '');
     assert.equal(action.inputs.command.default, 'gate');
     assert.equal(action.inputs.comment.default, 'on');
     assert.equal(action.inputs['comment-mode'].default, 'update');
@@ -377,6 +377,7 @@ describe('v1.0.40 GitHub Action and pr-comment', { concurrency: 1 }, () => {
     }
     const script = action.runs.steps[0].run;
     assert.match(script, /npx --yes "@pramodreddyboddu\/agent-receipt@\$\{AR_VERSION\}"/);
+    assert.match(script, /GITHUB_ACTION_PATH/);
     assert.match(script, /Never latest/);
     assert.equal(script.includes('@latest'), false);
     assert.equal(script.includes('agent-receipt@latest'), false);
@@ -416,6 +417,12 @@ describe('v1.0.40 GitHub Action and pr-comment', { concurrency: 1 }, () => {
     });
     assert.equal(rejected.status, 1, rejected.stdout + rejected.stderr);
     assert.match(rejected.stderr, /Never latest/);
+    const emptyPin = spawnSync('bash', [scriptPath], {
+      encoding: 'utf8',
+      env: { ...baseEnv, AR_VERSION: '', GITHUB_ACTION_PATH: '' },
+    });
+    assert.equal(emptyPin.status, 1, emptyPin.stdout + emptyPin.stderr);
+    assert.match(emptyPin.stderr, /action checkout is missing/);
     let npxCalled = false;
     try {
       readFileSync(npxLog, 'utf8');
@@ -448,6 +455,28 @@ describe('v1.0.40 GitHub Action and pr-comment', { concurrency: 1 }, () => {
     assert.match(produced, /^receipts-count=2$/m);
     assert.match(produced, /^comment-url=http:\/\/example\.test\/c\/1$/m);
     assertNoToken(ok.stdout + ok.stderr + produced + args);
+
+    const localRepo = repo('agent-receipt-1034-local-');
+    captureClean(localRepo);
+    const localOut = join(binDir, 'github-output-local');
+    writeFileSync(localOut, '');
+    const local = spawnSync('bash', [scriptPath], {
+      encoding: 'utf8',
+      env: {
+        ...baseEnv,
+        PATH: process.env.PATH,
+        AR_VERSION: '',
+        AR_COMMENT: 'off',
+        GITHUB_ACTION_PATH: root,
+        GITHUB_WORKSPACE: localRepo,
+        GITHUB_OUTPUT: localOut,
+        RUNNER_TEMP: binDir,
+      },
+    });
+    assert.equal(local.status, 0, local.stdout + local.stderr);
+    const localProduced = readFileSync(localOut, 'utf8');
+    assert.match(localProduced, /^verdict=pass$/m);
+    assertNoToken(local.stdout + local.stderr + localProduced);
   });
 
   it('renders a pass summary and a fail summary', () => {
@@ -583,7 +612,7 @@ describe('v1.0.40 GitHub Action and pr-comment', { concurrency: 1 }, () => {
     assert.equal(failed.code, 2, failed.out + failed.err);
     const body = JSON.parse(failed.out);
     assert.equal(body.command, 'pr-comment');
-    assert.equal(body.version, '1.0.61');
+    assert.equal(body.version, '1.0.63');
     assert.equal(body.verdict, 'fail');
     assert.equal(body.exitCode, 2);
     assert.equal(body.ok, false);
@@ -609,7 +638,7 @@ describe('v1.0.40 GitHub Action and pr-comment', { concurrency: 1 }, () => {
 
   it('documents 1.0.44 and rejects an unknown command', () => {
     const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-    assert.equal(pkg.version, '1.0.61');
+    assert.equal(pkg.version, '1.0.63');
     assert.equal(pkg.dependencies, undefined);
     const changelog = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
     assert.match(changelog, /## \[1\.0\.34\]/);

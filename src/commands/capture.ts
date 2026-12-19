@@ -61,6 +61,22 @@ import {
   type PolicyGateResult,
 } from '../lib/policy.js';
 
+/**
+ * Receipt noise plus the local store. `.agent-receipt/**` is always dropped,
+ * even when an older config ignore list does not name it, so a later capture
+ * does not copy receipts, the audit log, or key paths forward.
+ */
+function receiptIgnore(cfg: { ignore: string[]; outDir: string }): string[] {
+  const patterns = [...cfg.ignore];
+  if (!patterns.includes('.agent-receipt/**')) patterns.push('.agent-receipt/**');
+  const out = cfg.outDir.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+  if (out && out !== '.agent-receipt' && !out.startsWith('.agent-receipt/')) {
+    const glob = `${out}/**`;
+    if (!patterns.includes(glob)) patterns.push(glob);
+  }
+  return patterns;
+}
+
 export interface CaptureOptions {
   since?: string;
   /** Summarize changes vs a base branch/ref (e.g. main); shows commits ahead. */
@@ -188,7 +204,7 @@ export function cmdCapture(cwd: string, opts: CaptureOptions): CaptureResult {
       );
     }
     const allFiles = getWorkingTreeFiles(cwd).filter((f) => !isLocalKeyMaterialPath(f.path));
-    const filtered = filterIgnored(allFiles, cfg.ignore);
+    const filtered = filterIgnored(allFiles, receiptIgnore(cfg));
     files = filtered.kept;
     ignored = filtered.ignored;
     rangeLabel = 'uncommitted (working tree)';
@@ -210,7 +226,7 @@ export function cmdCapture(cwd: string, opts: CaptureOptions): CaptureResult {
     const allFiles = getChangedFiles(cwd, range.base, range.head).filter(
       (f) => !isLocalKeyMaterialPath(f.path),
     );
-    const filtered = filterIgnored(allFiles, cfg.ignore);
+    const filtered = filterIgnored(allFiles, receiptIgnore(cfg));
     files = filtered.kept;
     ignored = filtered.ignored;
     rangeLabel = range.label;

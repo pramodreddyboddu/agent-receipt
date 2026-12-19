@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.63] — 2026-12-19
+
+### Changed
+
+- The GitHub Action runs the CLI from the ref you `uses:` when `version` is empty. It builds that checkout if `dist/cli.js` is missing. An explicit `version` still installs that exact npm release with `npx`. `latest` stays rejected. This is what makes `uses: pramodreddyboddu/agent-receipt@main` work while npm still serves `1.0.3` and `1.0.63` is unpublished.
+- Capture always drops `.agent-receipt/**`, and the configured `outDir` when that directory sits outside `.agent-receipt`. A new `init` writes `.agent-receipt/**` on the ignore list. Receipts, the audit log, and setup notes stay out of the next receipt. Local key files were already excluded.
+- `init` help now matches the file it writes: `redact` and `failOn` stay commented until `init --org`.
+- Install docs say to use GitHub for the current CLI. The unversioned npm install is `1.0.3`.
+
+### Notes
+
+- Package version bumped to `1.0.63`. Open pull request 75 already uses `1.0.62` for redaction follow-ups, so this cut skips that number.
+- This cut does not publish to npm, create git tags, or move `v1`.
+- No new runtime dependencies. This is not a certificate authority.
+
 ## [1.0.61] — 2026-10-27
 
 ### Fixed

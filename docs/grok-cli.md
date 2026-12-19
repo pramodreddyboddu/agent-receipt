@@ -9,9 +9,9 @@ Requires **Node.js ≥ 20** and `git` on `PATH`.
 ## One-time setup
 
 ```bash
-npm i -g @pramodreddyboddu/agent-receipt
-# or, before/without npm publish:
 npm i -g github:pramodreddyboddu/agent-receipt
+# npm still serves 1.0.3 until the current cut is published:
+# npm i -g @pramodreddyboddu/agent-receipt@1.0.3
 
 cd your-git-repo
 agent-receipt init --grok
