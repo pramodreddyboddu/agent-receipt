@@ -119,7 +119,7 @@ stored in GitHub Actions secrets.
 Requirements (as of npm Trusted Publishing GA):
 
 - npm CLI **≥ 11.5.1**
-- Node **≥ 22.14.0** on the runner (the workflow pins `22.14` and upgrades npm)
+- Node **≥ 22.22.2** on the runner (the workflow uses current `22` and installs npm 12)
 - Workflow permission: `id-token: write`
 - GitHub-hosted runners (self-hosted not supported for OIDC publish today)
 
