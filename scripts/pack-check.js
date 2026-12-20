@@ -12,6 +12,30 @@ import { dirname, join } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
+/**
+ * npm 10 and 11 print `npm pack --json` as an array.
+ * npm 12 prints an object keyed by package name.
+ */
+export function packEntry(packed, packageName) {
+  if (Array.isArray(packed)) return packed[0] || null;
+  if (!packed || typeof packed !== 'object') return null;
+  if (Array.isArray(packed.files)) return packed;
+  if (packageName && packed[packageName] && typeof packed[packageName] === 'object') {
+    return packed[packageName];
+  }
+  const values = Object.values(packed).filter((value) => value && typeof value === 'object');
+  return values.length === 1 ? values[0] : null;
+}
+
+const invokedDirectly = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+if (!invokedDirectly) {
+  // Imported by tests. Do not pack.
+} else {
+  runPackCheck();
+}
+
+function runPackCheck() {
+
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const binMap =
   typeof pkg.bin === 'string'
@@ -59,7 +83,7 @@ try {
   console.error(out);
   process.exit(1);
 }
-const entry = Array.isArray(packed) ? packed[0] : packed;
+const entry = packEntry(packed, pkg.name);
 const files = Array.isArray(entry && entry.files)
   ? entry.files.map((file) => (typeof file === 'string' ? file : file && file.path) || '')
   : [];
@@ -93,3 +117,4 @@ const filename = entry && typeof entry.filename === 'string' ? entry.filename : 
 if (filename) console.log(filename);
 console.log(`${files.length} paths in npm pack --dry-run --json`);
 process.exit(0);
+}
