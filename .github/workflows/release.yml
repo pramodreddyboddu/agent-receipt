@@ -34,12 +34,11 @@ jobs:
 
       # npm Trusted Publishing needs npm CLI >= 11.5.1. npm 12 requires
       # Node >= 22.22.2, so pin a current 22.x instead of 22.14.
-      # setup-node@v4 with registry-url can write an empty _authToken that
-      # blocks OIDC; prefer a recent setup-node and do not set NODE_AUTH_TOKEN.
+      # Do not set registry-url: setup-node writes a placeholder token that
+      # overrides OIDC and makes npm publish fail with E404.
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          registry-url: 'https://registry.npmjs.org'
           cache: npm
 
       - name: Ensure npm CLI supports Trusted Publishing
@@ -53,4 +52,6 @@ jobs:
       # No NPM_TOKEN / NODE_AUTH_TOKEN — auth is OIDC via Trusted Publisher.
       # Provenance is generated automatically for public repos with Trusted Publishing.
       - name: Publish to npm (OIDC)
-        run: npm publish --access public
+        run: |
+          unset NODE_AUTH_TOKEN
+          npm publish --access public
