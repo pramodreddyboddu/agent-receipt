@@ -14,6 +14,7 @@ All notable changes to this project will be documented in this file.
 ### Notes
 
 - Package version bumped to `1.0.63`. Open pull request 75 already uses `1.0.62` for redaction follow-ups, so this cut skips that number.
+- `pack:check` reads both the npm 10 pack JSON array and the npm 12 object keyed by package name. The release workflow installs npm 12.
 - This cut does not publish to npm, create git tags, or move `v1`.
 - No new runtime dependencies. This is not a certificate authority.
 
