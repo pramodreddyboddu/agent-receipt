@@ -1,6 +1,6 @@
 # Business / production rollout
 
-`agent-receipt` 1.0.63 for teams: install once, capture every session, fail CI
+`agent-receipt` 1.0.64 for teams: install once, capture every session, fail CI
 on high-severity findings and on policy-pack deny hits, share a redacted HTML + Markdown package (or HTML
 alone), verify that package with `verify --package`, hand a reviewer a signed
 one-page HTML report (`report` / `report verify`) or a local viewer (`agent-receipt view`), and keep a local
@@ -136,7 +136,7 @@ is the artifact, not the gate. The gate object itself is
 {
   "ok": true,
   "command": "wrap",
-  "version": "1.0.63",
+  "version": "1.0.64",
   "exitCode": 0,
   "verified": true,
   "failedOn": false,
@@ -270,7 +270,7 @@ Copy one of:
 |---------|--------------------|
 | [`examples/github/pr-gate.yml`](../examples/github/pr-gate.yml) | Copy to `.github/workflows/agent-receipt-gate.yml`. `pull_request` runs `wrap --fail-on --json` (or `share`). Also callable as a reusable workflow. After a green gate it runs `prove --json` (`prove` defaults to true) and uploads `receipt-gate.json` plus the receipt Markdown (`actions/upload-artifact@v4`, name `agent-receipt-gate`). |
 | [`action.yml`](../action.yml) | Published composite action. `uses: pramodreddyboddu/agent-receipt@v1`. See [`docs/github-action.md`](github-action.md). |
-| [`examples/github/action.yml`](../examples/github/action.yml) | Older copy-in composite. Copy the directory to `.github/actions/agent-receipt/`. Optional `install` (`npm install -g`, pin `github:pramodreddyboddu/agent-receipt#v1.0.63`), `prove`, `sign` (default false; fails closed without keys and names `keygen`), `require-sig` (default false), and `trusted-keys` (file path or comma-separated fingerprints, installed before wrap). Outputs `ok`, `exit-code`, `sha256`, `path`, `gate-json`. |
+| [`examples/github/action.yml`](../examples/github/action.yml) | Older copy-in composite. Copy the directory to `.github/actions/agent-receipt/`. Optional `install` (`npm install -g`, pin `github:pramodreddyboddu/agent-receipt#v1.0.64`), `prove`, `sign` (default false; fails closed without keys and names `keygen`), `require-sig` (default false), and `trusted-keys` (file path or comma-separated fingerprints, installed before wrap). Outputs `ok`, `exit-code`, `sha256`, `path`, `gate-json`. |
 
 ### Drop-in
 
@@ -289,7 +289,7 @@ true, `verified` is true, and `exitCode` is 0. The step prints that prove JSON.
 - uses: ./.github/actions/agent-receipt
   with:
     install: true
-    from: github:pramodreddyboddu/agent-receipt#v1.0.63
+    from: github:pramodreddyboddu/agent-receipt#v1.0.64
     prove: true
     fail-on: high
     base: origin/main

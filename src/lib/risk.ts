@@ -25,14 +25,15 @@ const SECRET_PATTERNS: Array<{ re: RegExp; label: string; code: string }> = [
   { re: /(^|\/)(secrets?|credentials?)\.(json|ya?ml|toml|env)$/i, label: 'credentials file', code: 'secret-looking-path' },
   { re: /(^|\/).*\.(pem|p12|pfx)$/i, label: 'key / cert material', code: 'secret-looking-path' },
   { re: /(^|\/).*(?<!\.pub)\.key$/i, label: 'key material', code: 'secret-looking-path' },
-  { re: /(^|\/)id_rsa$/i, label: 'SSH private key', code: 'secret-looking-path' },
+  { re: /(^|\/)id_(?:rsa|dsa|ecdsa|ed25519)$/i, label: 'SSH private key', code: 'secret-looking-path' },
   { re: /(^|\/)\.npmrc$/i, label: 'npmrc (may contain tokens)', code: 'secret-looking-path' },
   { re: /(^|\/)aws[_-]?credentials$/i, label: 'AWS credentials', code: 'secret-looking-path' },
   { re: /(^|\/)\.netrc$/i, label: 'netrc (may contain tokens)', code: 'secret-looking-path' },
 ];
 
 /** Real env files (committed .env / .env.local / .env.production, …). */
-const ENV_FILE_RE = /(^|\/)\.env(?:$|\.(?:local|development|dev|production|prod|staging|ci|sandbox))/i;
+const ENV_FILE_RE = /(^|\/)\.env(?:$|\.[^/]+)$/i;
+const ENV_RC_RE = /(^|\/)\.envrc$/i;
 const ENV_TEMPLATE_RE =
   /(^|\/)\.env\.(example|sample|template|test|default)(?:\.|$)/i;
 
@@ -44,7 +45,11 @@ const LOCKFILES = new Set([
   'package-lock.json',
   'yarn.lock',
   'pnpm-lock.yaml',
+  'bun.lock',
   'bun.lockb',
+  'uv.lock',
+  'Pipfile.lock',
+  'flake.lock',
   'Cargo.lock',
   'poetry.lock',
   'Gemfile.lock',
@@ -170,7 +175,26 @@ const CONTENT_PATTERNS: Array<{
     code: 'bearer-token',
     label: 'Authorization bearer token',
   },
+  {
+    re: /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/,
+    code: 'jwt',
+    label: 'JSON Web Token',
+  },
+  {
+    re: /\b(?:DATABASE_URL|REDIS_URL|POSTGRES_URL|MONGODB_URI)\s*[:=]\s*\S+/i,
+    code: 'database-url',
+    label: 'database connection URL',
+  },
+  {
+    re: /https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9/_-]+/,
+    code: 'slack-webhook',
+    label: 'Slack webhook URL',
+  },
 ];
+
+const AGENT_CONFIG_RE =
+  /(^|\/)(?:\.cursor\/mcp\.json|\.mcp\.json|claude_desktop_config\.json|\.claude\/settings(?:\.local)?\.json)$/i;
+const CLOUD_CONFIG_RE = /(^|\/)(?:\.docker\/config\.json|kubeconfig|\.kube\/config)$/i;
 
 
 /** Allowlist entry: ignore a risk code (optionally only on matching paths). */
@@ -393,6 +417,56 @@ export function parseRiskSummaryMarkdown(markdown: string): RiskSummary {
   return { high, medium, low, total, maxSeverity };
 }
 
+function addedLines(diff: string): string {
+  return diff
+    .split('\n')
+    .filter((line) => line.startsWith('+') && !line.startsWith('+++'))
+    .map((line) => line.slice(1))
+    .join('\n');
+}
+
+function scanWorkflowRisk(path: string, diff: string, hints: RiskHint[]): void {
+  const added = addedLines(diff);
+  if (!added) return;
+  if (/\bpull_request_target\b/.test(added)) {
+    hints.push({
+      severity: 'medium',
+      code: 'workflow-pull-request-target',
+      message: `Workflow adds pull_request_target: ${path}`,
+      path,
+    });
+  }
+  if (/permissions:\s*write-all\b/i.test(added)) {
+    hints.push({
+      severity: 'medium',
+      code: 'workflow-write-all',
+      message: `Workflow grants permissions: write-all: ${path}`,
+      path,
+    });
+  }
+  if (/\b(?:curl|wget)\b[^\n]*\|\s*(?:sudo\s+)?(?:ba)?sh\b/i.test(added)) {
+    hints.push({
+      severity: 'high',
+      code: 'workflow-pipe-shell',
+      message: `Workflow pipes a download into a shell: ${path}`,
+      path,
+    });
+  }
+}
+
+function scanLockfileRisk(path: string, diff: string, hints: RiskHint[]): void {
+  const added = addedLines(diff);
+  if (!added) return;
+  if (/\b(?:git\+|github:|git@)/i.test(added)) {
+    hints.push({
+      severity: 'medium',
+      code: 'lockfile-git-dependency',
+      message: `Lockfile adds a git dependency: ${path}`,
+      path,
+    });
+  }
+}
+
 function scanDiffContent(path: string, diff: string, hints: RiskHint[]): void {
   if (!diff) return;
   for (const pat of CONTENT_PATTERNS) {
@@ -426,11 +500,29 @@ export function analyzeRisks(
         message: `Env template changed (usually safe): ${f.path}`,
         path: f.path,
       });
-    } else if (ENV_FILE_RE.test(f.path) || /(^|\/)\.env$/i.test(f.path)) {
+    } else if (ENV_FILE_RE.test(f.path) || ENV_RC_RE.test(f.path) || /(^|\/)\.env$/i.test(f.path)) {
       hints.push({
         severity: 'high',
         code: 'env-file',
         message: `.env file committed or changed: ${f.path}`,
+        path: f.path,
+      });
+    }
+
+    if (AGENT_CONFIG_RE.test(f.path)) {
+      hints.push({
+        severity: 'medium',
+        code: 'agent-config',
+        message: `Agent or MCP config changed: ${f.path}`,
+        path: f.path,
+      });
+    }
+
+    if (CLOUD_CONFIG_RE.test(f.path)) {
+      hints.push({
+        severity: 'high',
+        code: 'cloud-config',
+        message: `Cloud or cluster credential config changed: ${f.path}`,
         path: f.path,
       });
     }
@@ -537,6 +629,8 @@ export function analyzeRisks(
     const diff = diffs[f.path];
     if (diff && !f.binary) {
       scanDiffContent(f.path, diff, hints);
+      if (CI_PATTERNS.some((re) => re.test(f.path))) scanWorkflowRisk(f.path, diff, hints);
+      if (LOCKFILES.has(baseName)) scanLockfileRisk(f.path, diff, hints);
     }
   }
 

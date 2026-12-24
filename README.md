@@ -21,7 +21,7 @@ CA and not PKI. The private key stays under `.agent-receipt/keys/`.
 
 Requires **Node.js ≥ 20** and `git` on `PATH`.
 
-The current CLI is **1.0.63** on `main`. The npm package
+The current CLI is **1.0.64** on `main`. The npm package
 `@pramodreddyboddu/agent-receipt` is still **1.0.3** until this cut is
 published. Install from GitHub to get the current commands.
 
@@ -96,6 +96,8 @@ date). An expired exception does not suppress the hit. Full format:
 
 `agent-receipt view` serves the receipt store in a browser on `127.0.0.1`.
 It is read-only, offline, and always redacted. There is no `--no-redact`.
+The page lists receipts newest first. Open one to see What to review, risk
+findings, files, and capped diffs. Search matches file paths.
 
 ```bash
 agent-receipt view
@@ -511,7 +513,7 @@ Team install, CI gates, audit log, retention, and what not to put in receipts:
 [`examples/org-policy.yml`](examples/org-policy.yml). Drop-in PR gate:
 [`examples/github/action.yml`](examples/github/action.yml) (copy to
 `.github/actions/agent-receipt/`; `install` pin
-`github:pramodreddyboddu/agent-receipt#v1.0.63`, optional `prove`, optional
+`github:pramodreddyboddu/agent-receipt#v1.0.64`, optional `prove`, optional
 `sign`, optional `require-sig`, optional `trusted-keys`) and
 [`examples/github/pr-gate.yml`](examples/github/pr-gate.yml) (prove after a
 green gate, optional temp keygen + `trust add --self` when `trusted-keys`

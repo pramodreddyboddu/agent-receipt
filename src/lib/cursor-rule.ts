@@ -2,7 +2,7 @@
 export const CURSOR_RULE_REL = '.cursor/rules/agent-receipt.mdc';
 
 export const CURSOR_RULE_MDC = `---
-description: After any session that changes git state, YOU run agent-receipt capture
+description: After any session that changes git state, YOU run agent-receipt wrap
 alwaysApply: true
 ---
 
@@ -10,24 +10,25 @@ alwaysApply: true
 
 This repo uses **agent-receipt** — tamper-evident git snapshot receipts for agent sessions.
 
-## You must capture — do not only suggest it
+## You must wrap — do not only suggest it
 
-When you finish a coding session that modified files (especially after commits), **run capture yourself** before telling the user you are done. Do not skip because the diff looks small.
+When you finish a coding session that modified files (especially after commits), **run wrap yourself** before telling the user you are done. Do not skip because the diff looks small. \`wrap\` captures a dirty tree, redacts secrets, and verifies the receipt.
 
 \`\`\`bash
-agent-receipt capture --agent cursor --message "<one-line summary of what you changed>"
+agent-receipt wrap --redact --agent cursor --message "<one-line summary of what you changed>"
 \`\`\`
 
 If \`agent-receipt\` is not on PATH (GitHub install until npm publish):
 
 \`\`\`bash
-npx github:pramodreddyboddu/agent-receipt -- capture --agent cursor --message "<summary>"
+npx github:pramodreddyboddu/agent-receipt -- wrap --redact --agent cursor --message "<summary>"
 \`\`\`
 
 Then:
 
 \`\`\`bash
 agent-receipt last
+agent-receipt view
 agent-receipt history
 \`\`\`
 
@@ -50,6 +51,6 @@ agent-receipt watch --interval 5 --agent cursor
 ## Do not
 
 - Do not commit \`.env\`, private keys, AWS credentials, or token files.
-- Do not skip capture. It is part of finishing the session.
-- Prefer \`agent-receipt last\` / \`verify\` / \`history\` when the user asks what changed.
+- Do not skip \`wrap\`. It is part of finishing the session.
+- Prefer \`agent-receipt view\` / \`last\` / \`verify\` / \`history\` when the user asks what changed.
 `;
