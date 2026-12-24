@@ -176,6 +176,16 @@ export async function cmdPrComment(cwd: string, opts: PrCommentOptions): Promise
     warning,
     reason: summary.reason,
     summary: markdown,
+    ...(summary.review
+      ? {
+          review: {
+            path: scrubSecrets(summary.review.path, token),
+            tldr: summary.review.tldr ? scrubSecrets(summary.review.tldr, token) : null,
+            whatToReview: summary.review.whatToReview.map((line) => scrubSecrets(line, token)),
+            files: summary.review.files.map((file) => scrubSecrets(file, token)),
+          },
+        }
+      : {}),
     ...(summary.policyPacks !== undefined
       ? {
           policyPacks: summary.policyPacks,

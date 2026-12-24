@@ -16,6 +16,7 @@ import {
 } from '../lib/git.js';
 import {
   analyzeRisks,
+  applyRiskAllowlist,
   summarizeRisks,
   meetsFailOn,
   type FailOnThreshold,
@@ -182,6 +183,8 @@ export function cmdCapture(cwd: string, opts: CaptureOptions): CaptureResult {
 
   let files: FileStat[];
   let diffs: Record<string, string> = {};
+  /** Full diffs for risk scanning. The receipt body may store a truncated copy. */
+  let scanDiffs: Record<string, string> = {};
   let commits: string[] = [];
   let rangeLabel: string;
   let base: string;
@@ -215,7 +218,9 @@ export function cmdCapture(cwd: string, opts: CaptureOptions): CaptureResult {
         diffs[f.path] = '(binary file — content omitted)';
         continue;
       }
-      diffs[f.path] = getWorkingTreeDiff(cwd, f.path, full);
+      const scanned = getWorkingTreeDiff(cwd, f.path, true);
+      scanDiffs[f.path] = scanned;
+      diffs[f.path] = full ? scanned : getWorkingTreeDiff(cwd, f.path, false);
     }
   } else {
     const range = resolveRange(cwd, {
@@ -238,17 +243,30 @@ export function cmdCapture(cwd: string, opts: CaptureOptions): CaptureResult {
         diffs[f.path] = '(binary file — content omitted)';
         continue;
       }
-      diffs[f.path] = getFileDiffSummary(
-        cwd,
-        range.base,
-        range.head,
-        f.path,
-        full,
-      );
+      const scanned = getFileDiffSummary(cwd, range.base, range.head, f.path, true);
+      scanDiffs[f.path] = scanned;
+      diffs[f.path] = full ? scanned : getFileDiffSummary(cwd, range.base, range.head, f.path, false);
     }
   }
 
-  const risks = analyzeRisks(files, diffs, cfg.riskAllowlist);
+  const risks = analyzeRisks(files, scanDiffs, cfg.riskAllowlist);
+  if (!full) {
+    const truncated: typeof risks = [];
+    for (const f of files) {
+      if (f.binary) continue;
+      const stored = diffs[f.path] ?? '';
+      const scanned = scanDiffs[f.path] ?? '';
+      if (stored && scanned && stored !== scanned) {
+        truncated.push({
+          severity: 'low',
+          code: 'diff-truncated',
+          message: `Stored diff is truncated; risk scan used the full diff: ${f.path}`,
+          path: f.path,
+        });
+      }
+    }
+    risks.push(...applyRiskAllowlist(truncated, cfg.riskAllowlist));
+  }
   let toolCalls: ToolCallSection | undefined;
   if (opts.transcript) {
     const loaded = loadToolCallSection({

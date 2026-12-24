@@ -103,7 +103,7 @@ describe('v1.0.63 receipt store stays out of the next receipt', () => {
 describe('v1.0.63 version', () => {
   it('package and changelog name 1.0.63', () => {
     const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-    assert.equal(pkg.version, '1.0.63');
+    assert.equal(pkg.version, '1.0.64');
     const changelog = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
     assert.match(changelog, /## \[1\.0\.63\]/);
     assert.match(changelog, /GitHub Action runs the CLI from the ref/);

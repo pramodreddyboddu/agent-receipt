@@ -2046,11 +2046,13 @@ empty favicon so the browser does not request \`/favicon.ico\`.
 directive in a meta tag and log a console error, so the meta policy omits
 it.
 
-The page lists time, agent, adapter, risk, exit, signed or unsigned,
-verify status, and policy-pack hits. Filters cover agent, risk, signed,
-failed, and text. A receipt shows commands, files, tool calls, the gate,
-policy hits, signature, keyless, attestation, and hash-chain position.
-Linked receipts show a parent/child session tree with host labels.
+The page lists time, agent, adapter, risk, failed, signed or unsigned,
+verify status, policy-pack hits, and the session message, newest first. Filters cover agent, risk,
+signed, failed, and text, including file paths. A receipt shows What to
+review, risk findings, commits, files with line counts, capped diffs, tool
+calls, the gate, policy hits, signature, keyless, attestation, and
+hash-chain position. Linked receipts show a parent/child session tree with
+host labels. Session nodes open that receipt.
 
 \`GET /api/receipts\`, \`GET /api/receipts/:id\`, \`GET /api/sessions\`, and
 \`GET /api/verify/:id\` are the only API routes. Any other method returns

@@ -80,7 +80,7 @@ describe('history + fail-on + init --cursor', () => {
     assert.ok(existsSync(rule));
     const body = readFileSync(rule, 'utf8');
     assert.match(body, /alwaysApply: true/);
-    assert.match(body, /agent-receipt capture --agent cursor/);
+    assert.match(body, /agent-receipt wrap --redact --agent cursor/);
     assert.match(body, /watch --once/);
     assert.equal(body, CURSOR_RULE_MDC);
   });

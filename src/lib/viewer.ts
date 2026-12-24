@@ -99,6 +99,18 @@ export interface ViewerGate {
   failedOn: boolean;
 }
 
+export interface ViewerFinding {
+  severity: string;
+  code: string;
+  detail: string;
+}
+
+export interface ViewerDiff {
+  path: string;
+  text: string;
+  truncated: boolean;
+}
+
 export interface ViewerReceipt {
   id: string;
   timestamp: string | null;
@@ -123,6 +135,12 @@ export interface ViewerReceipt {
   attestation: ViewerAttestation;
   hashChain: ViewerHashChain;
   sha256: string;
+  /** Reviewer checklist from `## What to review`. Already redacted. */
+  review: string[];
+  /** Rows from `## Risk findings`. Already redacted. */
+  findings: ViewerFinding[];
+  /** Capped hunks from `## Diff summaries`. Already redacted. */
+  diffs: ViewerDiff[];
 }
 
 export interface ViewerSessionNode {
@@ -166,24 +184,38 @@ export interface ViewerListItem {
   host: string | null;
   parent: string | null;
   message: string | null;
+  /** File paths for search. Detail fields stay off the list response. */
+  paths: string[];
 }
 
 const STYLE = [
   ':root { color-scheme: light dark; }',
-  'body { margin: 1.5rem; font: 15px/1.45 sans-serif; }',
-  'h1 { font-size: 1.25rem; margin: 0 0 0.5rem; }',
+  'body { margin: 1.25rem; font: 15px/1.45 sans-serif; }',
+  'h1 { font-size: 1.25rem; margin: 0 0 0.35rem; }',
+  'h2 { font-size: 1.05rem; margin: 1.25rem 0 0.4rem; }',
+  'h3 { font-size: 0.95rem; margin: 0.9rem 0 0.3rem; }',
+  '.lede, #status, #empty { margin: 0 0 0.75rem; }',
   'form { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; margin: 0 0 1rem; }',
   'label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.85rem; }',
   'table { border-collapse: collapse; width: 100%; }',
   'th, td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid #8884; vertical-align: top; }',
   'tbody tr { cursor: pointer; }',
-  '#detail, #sessions { margin-top: 1.25rem; }',
-  'pre { white-space: pre-wrap; }',
+  'tbody tr:focus { outline: 2px solid #4c8bf5; outline-offset: -2px; }',
+  'tbody tr.selected { background: #4c8bf522; }',
+  'tbody tr.failed td:nth-child(5) { font-weight: 700; }',
+  '#detail, #sessions { margin-top: 0.5rem; }',
+  'pre { white-space: pre-wrap; overflow-x: auto; font: 12.5px/1.4 ui-monospace, monospace; }',
+  'button.linkish { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }',
+  '.badge { font-weight: 700; }',
+  '@media (max-width: 720px) { body { margin: 0.75rem; } table { font-size: 0.9rem; } }',
+  '@media print { form, #status { display: none; } }',
 ].join('\n');
 
 const CLIENT_JS = [
   '(function () {',
   '  var embedded = document.getElementById("viewer-data");',
+  '  var selectedId = "";',
+  '  var visibleRows = [];',
   '  function text(node, value) { node.textContent = value == null ? "" : String(value); }',
   '  function el(tag) { return document.createElement(tag); }',
   '  function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }',
@@ -205,7 +237,8 @@ const CLIENT_JS = [
   '    if (signed === "unsigned" && row.signed) return false;',
   '    if (failedOnly && row.failed !== true) return false;',
   '    if (!q) return true;',
-  '    var blob = [row.id, row.agent, row.adapter, row.message, row.host, row.session, riskOf(row), policyText(row)].join(" ").toLowerCase();',
+  '    var paths = (row.paths || []).join(" ");',
+  '    var blob = [row.id, row.agent, row.adapter, row.message, row.host, row.session, riskOf(row), policyText(row), paths].join(" ").toLowerCase();',
   '    return blob.indexOf(q) !== -1;',
   '  }',
   '  function addLine(parent, label, value) {',
@@ -216,11 +249,23 @@ const CLIENT_JS = [
   '    p.appendChild(document.createTextNode(" " + (value == null ? "" : String(value))));',
   '    parent.appendChild(p);',
   '  }',
+  '  function plain(value) {',
+  '    return String(value == null ? "" : value)',
+  '      .replace(/^\\d+\\.\\s+/, "")',
+  '      .replace(/\\*\\*([^*]+)\\*\\*/g, "$1")',
+  '      .replace(/`([^`]*)`/g, "$1")',
+  '      .replace(/^_(.*)_$/, "$1");',
+  '  }',
   '  function addList(parent, title, items) {',
   '    var h = el("h3");',
   '    text(h, title);',
   '    parent.appendChild(h);',
   '    var ul = el("ul");',
+  '    if (!items || !items.length) {',
+  '      var empty = el("li");',
+  '      text(empty, "None.");',
+  '      ul.appendChild(empty);',
+  '    }',
   '    (items || []).forEach(function (item) {',
   '      var li = el("li");',
   '      text(li, typeof item === "string" ? item : JSON.stringify(item));',
@@ -228,76 +273,157 @@ const CLIENT_JS = [
   '    });',
   '    parent.appendChild(ul);',
   '  }',
+  '  function signatureText(sig) {',
+  '    if (!sig || !sig.present) return "absent";',
+  '    var bits = ["present", sig.alg || "", sig.fingerprint || ""];',
+  '    if (sig.ok === true) bits.push("ok");',
+  '    if (sig.ok === false) bits.push("failed");',
+  '    if (sig.trusted === true) bits.push("trusted");',
+  '    if (sig.trusted === false) bits.push("untrusted");',
+  '    if (sig.reason) bits.push(sig.reason);',
+  '    return bits.filter(Boolean).join(" ");',
+  '  }',
   '  function paint(box, full) {',
   '    clear(box);',
   '    var h = el("h2");',
   '    text(h, full.id || "");',
   '    box.appendChild(h);',
   '    addLine(box, "Verify", full.verify && full.verify.status);',
-  '    addLine(box, "Reason", full.verify && full.verify.reason);',
+  '    if (full.verify && full.verify.reason) addLine(box, "Reason", full.verify.reason);',
   '    addLine(box, "Agent", full.agent);',
-  '    addLine(box, "Host", full.host);',
-  '    addLine(box, "Session", full.session);',
-  '    addLine(box, "Parent", full.parent);',
+  '    if (full.host) addLine(box, "Host", full.host);',
+  '    if (full.session) addLine(box, "Session", full.session);',
+  '    if (full.parent) addLine(box, "Parent", full.parent);',
   '    addLine(box, "Message", full.message);',
   '    addLine(box, "Risk", riskOf(full));',
-  '    addLine(box, "Exit", full.exitCode);',
+  '    addLine(box, "Policy failed", full.failed === true && !(full.verify && full.verify.status === "FAILED") ? "yes" : "no");',
   '    addLine(box, "Signed", signedOf(full));',
-  '    if (full.commands) addList(box, "Commands", full.commands);',
+  '    addList(box, "What to review", (full.review || []).map(plain));',
+  '    addList(box, "Risk findings", (full.findings || []).map(function (hit) {',
+  '      return (hit.severity || "") + " " + (hit.code || "") + " — " + (hit.detail || "");',
+  '    }));',
+  '    if (full.commands) addList(box, "Commits", full.commands);',
   '    if (full.files) addList(box, "Files", full.files.map(function (file) {',
-  '      return (file.status || "") + " " + (file.path || "");',
+  '      return (file.status || "") + " " + (file.path || "") + " +" + (file.insertions || 0) + "/−" + (file.deletions || 0);',
   '    }));',
   '    if (full.toolCalls) addList(box, "Tool calls", full.toolCalls.map(function (call) {',
-  '      return (call.tool || "") + " exit " + (call.exit == null ? "" : call.exit) + " " + (call.command || "");',
+  '      var files = (call.files || []).join(", ");',
+  '      return (call.tool || "") + " exit " + (call.exit == null ? "" : call.exit) + " " + (call.command || "") + (files ? " files: " + files : "");',
   '    }));',
   '    if (full.policyHits) addList(box, "Policy", full.policyHits.map(function (hit) {',
   '      return (hit.action || "") + " " + (hit.severity || "") + " " + (hit.rule || "") + " " + (hit.evidence || "");',
   '    }));',
+  '    var diffs = full.diffs || [];',
+  '    var dh = el("h3");',
+  '    text(dh, "Diffs");',
+  '    box.appendChild(dh);',
+  '    if (!diffs.length) {',
+  '      var none = el("p");',
+  '      text(none, "None.");',
+  '      box.appendChild(none);',
+  '    }',
+  '    diffs.forEach(function (diff) {',
+  '      var title = el("p");',
+  '      var strong = el("strong");',
+  '      text(strong, diff.path || "");',
+  '      title.appendChild(strong);',
+  '      if (diff.truncated) title.appendChild(document.createTextNode(" (truncated in this view)"));',
+  '      box.appendChild(title);',
+  '      var pre = el("pre");',
+  '      text(pre, diff.text || "");',
+  '      box.appendChild(pre);',
+  '    });',
   '    if (full.gate) addLine(box, "Gate", "exit " + full.gate.exitCode + " failed " + full.gate.failed);',
-  '    if (full.signature) addLine(box, "Signature", (full.signature.present ? "present" : "absent") + " " + (full.signature.alg || "") + " " + (full.signature.fingerprint || "") + " " + (full.signature.reason || ""));',
+  '    if (full.signature) addLine(box, "Signature", signatureText(full.signature));',
   '    if (full.keyless) addLine(box, "Keyless", full.keyless.present ? (full.keyless.mediaType || "present") : "absent");',
   '    if (full.attestation) addLine(box, "Attestation", full.attestation.present ? ((full.attestation.signed ? "signed" : "unsigned") + " " + (full.attestation.predicateType || "")) : "absent");',
-  '    if (full.hashChain) addLine(box, "Hash chain", "position " + full.hashChain.position + " events " + full.hashChain.events + " chainOk " + full.hashChain.chainOk);',
+  '    if (full.hashChain) addLine(box, "Hash chain", "position " + full.hashChain.position + " events " + full.hashChain.events + " chainOk " + full.hashChain.chainOk + " matched " + full.hashChain.matched);',
+  '    if (full.sha256) addLine(box, "sha256", full.sha256);',
+  '  }',
+  '  function markSelected() {',
+  '    var rows = document.querySelectorAll("#rows tr");',
+  '    for (var i = 0; i < rows.length; i++) {',
+  '      if (rows[i].getAttribute("data-id") === selectedId) rows[i].classList.add("selected");',
+  '      else rows[i].classList.remove("selected");',
+  '    }',
   '  }',
   '  function renderTable(receipts) {',
   '    var body = document.getElementById("rows");',
+  '    var status = document.getElementById("status");',
   '    clear(body);',
-  '    receipts.filter(matches).forEach(function (row) {',
+  '    var matched = receipts.filter(matches).slice().reverse();',
+  '    visibleRows = matched;',
+  '    if (!receipts.length) text(status, "No receipts in this store.");',
+  '    else if (!matched.length) text(status, "No receipts match these filters.");',
+  '    else text(status, matched.length + " receipt(s), newest first. Select a row to review.");',
+  '    matched.forEach(function (row) {',
   '      var tr = el("tr");',
+  '      tr.tabIndex = 0;',
+  '      tr.setAttribute("data-id", row.id || "");',
+  '      if (row.failed) tr.classList.add("failed");',
   '      tr.addEventListener("click", function () { showDetail(row); });',
-  '      [row.timestamp, row.agent, row.adapter, riskOf(row), row.exitCode, signedOf(row), row.verify && row.verify.status, policyText(row)].forEach(function (value) {',
+  '      tr.addEventListener("keydown", function (event) {',
+  '        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); showDetail(row); }',
+  '      });',
+  '      [row.timestamp, row.agent, row.adapter, riskOf(row), row.failed ? "yes" : "no", signedOf(row), row.verify && row.verify.status, policyText(row), row.message].forEach(function (value) {',
   '        var td = el("td");',
   '        text(td, value);',
   '        tr.appendChild(td);',
   '      });',
   '      body.appendChild(tr);',
   '    });',
+  '    markSelected();',
   '  }',
   '  function showDetail(row) {',
   '    var box = document.getElementById("detail");',
+  '    selectedId = row.id || "";',
+  '    markSelected();',
   '    if (row.commands) { paint(box, row); return; }',
-  '    fetch("/api/receipts/" + encodeURIComponent(row.id)).then(function (res) { return res.json(); }).then(function (body) {',
+  '    text(box, "Loading receipt…");',
+  '    fetch("/api/receipts/" + encodeURIComponent(row.id)).then(function (res) {',
+  '      if (!res.ok) throw new Error("receipt request failed");',
+  '      return res.json();',
+  '    }).then(function (body) {',
   '      paint(box, (body && body.receipt) || row);',
+  '    }).catch(function () {',
+  '      text(box, "Could not load that receipt.");',
   '    });',
   '  }',
-  '  function renderSessions(sessions) {',
+  '  function openById(id, receipts) {',
+  '    for (var i = 0; i < receipts.length; i++) {',
+  '      if (receipts[i].id === id) { showDetail(receipts[i]); return; }',
+  '    }',
+  '  }',
+  '  function renderSessions(sessions, receipts) {',
   '    var box = document.getElementById("sessions");',
   '    clear(box);',
+  '    if (!sessions || !sessions.length) {',
+  '      var empty = el("p");',
+  '      text(empty, "No linked sessions.");',
+  '      box.appendChild(empty);',
+  '      return;',
+  '    }',
   '    (sessions || []).forEach(function (session) {',
   '      var h = el("h3");',
-  '      text(h, (session.id || "") + " [" + (session.hosts || []).join(", ") + "]");',
+  '      var hosts = (session.hosts || []).join(", ");',
+  '      text(h, (session.id || "") + (hosts ? " [" + hosts + "]" : ""));',
   '      box.appendChild(h);',
-  '      var ul = el("ul");',
-  '      function walk(nodes) {',
+  '      function walk(nodes, parent) {',
+  '        var ul = el("ul");',
   '        (nodes || []).forEach(function (node) {',
   '          var li = el("li");',
-  '          text(li, (node.id || "") + " parent " + (node.parent || "") + " host " + (node.host || "") + " agent " + (node.agent || "") + " " + (node.verify || ""));',
+  '          var button = el("button");',
+  '          button.type = "button";',
+  '          button.className = "linkish";',
+  '          text(button, (node.agent || "agent") + " " + (node.id || "") + " " + (node.verify || ""));',
+  '          button.addEventListener("click", function () { openById(node.id, receipts); });',
+  '          li.appendChild(button);',
+  '          if (node.children && node.children.length) walk(node.children, li);',
   '          ul.appendChild(li);',
-  '          if (node.children && node.children.length) walk(node.children);',
   '        });',
+  '        parent.appendChild(ul);',
   '      }',
-  '      walk(session.roots || []);',
-  '      box.appendChild(ul);',
+  '      walk(session.roots || [], box);',
   '    });',
   '  }',
   '  function fillAgents(receipts) {',
@@ -316,10 +442,25 @@ const CLIENT_JS = [
   '    var sessions = data.sessions || [];',
   '    fillAgents(receipts);',
   '    renderTable(receipts);',
-  '    renderSessions(sessions);',
+  '    renderSessions(sessions, receipts);',
+  '    text(document.getElementById("detail"), receipts.length ? "Select a receipt to review what changed." : "No receipt selected.");',
   '    ["q", "agent", "risk", "signed", "failed"].forEach(function (id) {',
   '      document.getElementById(id).addEventListener("input", function () { renderTable(receipts); });',
   '      document.getElementById(id).addEventListener("change", function () { renderTable(receipts); });',
+  '    });',
+  '    document.addEventListener("keydown", function (event) {',
+  '      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;',
+  '      var tag = event.target && event.target.tagName;',
+  '      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;',
+  '      if (!visibleRows.length) return;',
+  '      var index = 0;',
+  '      for (var i = 0; i < visibleRows.length; i++) if (visibleRows[i].id === selectedId) index = i;',
+  '      if (!selectedId) index = event.key === "ArrowDown" ? 0 : visibleRows.length - 1;',
+  '      else index = event.key === "ArrowDown" ? Math.min(visibleRows.length - 1, index + 1) : Math.max(0, index - 1);',
+  '      event.preventDefault();',
+  '      showDetail(visibleRows[index]);',
+  '      var row = document.querySelector(\'#rows tr[data-id="\' + visibleRows[index].id + \'"]\');',
+  '      if (row) row.focus();',
   '    });',
   '  }',
   '  document.addEventListener("submit", function (event) { event.preventDefault(); }, true);',
@@ -327,7 +468,9 @@ const CLIENT_JS = [
   '  else Promise.all([',
   '    fetch("/api/receipts").then(function (res) { return res.json(); }),',
   '    fetch("/api/sessions").then(function (res) { return res.json(); })',
-  '  ]).then(function (parts) { boot({ receipts: parts[0].receipts, sessions: parts[1].sessions }); });',
+  '  ]).then(function (parts) { boot({ receipts: parts[0].receipts, sessions: parts[1].sessions }); }).catch(function () {',
+  '    text(document.getElementById("status"), "Could not load receipts.");',
+  '  });',
   '})();',
 ].join('\n');
 
@@ -386,6 +529,7 @@ export function renderViewerPage(snapshot: ViewerSnapshot | null, connectSelf: b
     '<html lang="en">',
     '<head>',
     '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<meta name="referrer" content="no-referrer">',
     `<meta http-equiv="Content-Security-Policy" content="${csp}">`,
     '<link rel="icon" href="data:,">',
@@ -394,6 +538,7 @@ export function renderViewerPage(snapshot: ViewerSnapshot | null, connectSelf: b
     '</head>',
     '<body>',
     '<h1>agent-receipt</h1>',
+    '<p class="lede">Read-only review of redacted session receipts. Arrow keys move, Enter opens.</p>',
     '<form id="filters">',
     '<label>Search <input id="q" type="search"></label>',
     '<label>Agent <select id="agent"><option value="">any</option></select></label>',
@@ -401,8 +546,9 @@ export function renderViewerPage(snapshot: ViewerSnapshot | null, connectSelf: b
     '<label>Signed <select id="signed"><option value="">any</option><option value="signed">signed</option><option value="unsigned">unsigned</option></select></label>',
     '<label>Failed <input id="failed" type="checkbox"></label>',
     '</form>',
+    '<p id="status"></p>',
     '<table>',
-    '<thead><tr><th>Time</th><th>Agent</th><th>Adapter</th><th>Risk</th><th>Exit</th><th>Signed</th><th>Verify</th><th>Policy</th></tr></thead>',
+    '<thead><tr><th>Time</th><th>Agent</th><th>Adapter</th><th>Risk</th><th>Failed</th><th>Signed</th><th>Verify</th><th>Policy</th><th>Message</th></tr></thead>',
     '<tbody id="rows"></tbody>',
     '</table>',
     '<h2>Session tree</h2>',
@@ -546,6 +692,103 @@ function parseToolCalls(lines: string[]): ViewerToolCall[] {
     calls.push({ tool, exit, command, files });
   }
   return calls;
+}
+
+const MAX_REVIEW_LINES = 30;
+const MAX_FINDINGS = 40;
+const MAX_DIFF_FILES = 12;
+const MAX_DIFF_LINES = 80;
+const MAX_DIFF_CHARS = 6000;
+
+function sectionByPrefix(markdown: string, prefix: string): string[] {
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
+  const start = lines.findIndex((line) => line === prefix || line.startsWith(`${prefix} `));
+  if (start < 0) return [];
+  const out: string[] = [];
+  for (let i = start + 1; i < lines.length; i++) {
+    if (lines[i].startsWith('## ')) break;
+    out.push(lines[i]);
+  }
+  return out;
+}
+
+function parseReview(lines: string[]): string[] {
+  const out: string[] = [];
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    out.push(trimmed);
+    if (out.length >= MAX_REVIEW_LINES) break;
+  }
+  return out;
+}
+
+function parseFindings(lines: string[]): ViewerFinding[] {
+  const findings: ViewerFinding[] = [];
+  for (const line of lines) {
+    const match = line.match(/^\|\s*(high|medium|low)\s*\|\s*`([^`]*)`\s*\|\s*(.*?)\s*\|\s*$/i);
+    if (!match) continue;
+    findings.push({
+      severity: match[1].toLowerCase(),
+      code: match[2],
+      detail: match[3].replace(/\\\|/g, '|'),
+    });
+    if (findings.length >= MAX_FINDINGS) break;
+  }
+  return findings;
+}
+
+function capDiff(text: string): { text: string; truncated: boolean } {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  let truncated = false;
+  let kept = lines;
+  if (kept.length > MAX_DIFF_LINES) {
+    kept = kept.slice(0, MAX_DIFF_LINES);
+    truncated = true;
+  }
+  let joined = kept.join('\n');
+  if (joined.length > MAX_DIFF_CHARS) {
+    joined = joined.slice(0, MAX_DIFF_CHARS);
+    truncated = true;
+  }
+  return { text: joined, truncated };
+}
+
+function parseDiffs(lines: string[]): ViewerDiff[] {
+  const diffs: ViewerDiff[] = [];
+  let path: string | null = null;
+  let inFence = false;
+  let buf: string[] = [];
+  const flush = () => {
+    if (!path) return;
+    const capped = capDiff(buf.join('\n'));
+    diffs.push({ path, text: capped.text, truncated: capped.truncated });
+    path = null;
+    buf = [];
+    inFence = false;
+  };
+  for (const line of lines) {
+    if (diffs.length >= MAX_DIFF_FILES) break;
+    const heading = line.match(/^### `([^`]*)`$/);
+    if (heading && !inFence) {
+      flush();
+      path = decodeReceiptTablePath(heading[1]);
+      continue;
+    }
+    if (!path) continue;
+    if (line.startsWith('```')) {
+      if (inFence) {
+        inFence = false;
+        flush();
+      } else {
+        inFence = true;
+      }
+      continue;
+    }
+    if (inFence) buf.push(line);
+  }
+  if (path && diffs.length < MAX_DIFF_FILES) flush();
+  return diffs;
 }
 
 function parsePolicyHits(lines: string[]): ViewerPolicyHit[] {
@@ -813,6 +1056,9 @@ function buildReceipt(
     attestation: attestationInfo(filePath),
     hashChain: hashChainFor(cwd, reported.sha256),
     sha256: reported.sha256,
+    review: parseReview(sectionLines(redacted, '## What to review')),
+    findings: parseFindings(sectionLines(redacted, '## Risk findings')),
+    diffs: parseDiffs(sectionByPrefix(redacted, '## Diff summaries')),
   }) as ViewerReceipt;
   const aliases = ref.aliases.filter((alias) => safePublicId(alias));
   return { receipt, aliases };
@@ -856,6 +1102,7 @@ export function summarizeReceipt(receipt: ViewerReceipt): ViewerListItem {
     host: receipt.host,
     parent: receipt.parent,
     message: receipt.message,
+    paths: receipt.files.map((file) => file.path).slice(0, 40),
   };
 }
 

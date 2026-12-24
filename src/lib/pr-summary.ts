@@ -22,6 +22,7 @@ import { loadConfig, parseSimpleYaml } from './config.js';
 import { pathMatchesGlob } from './ignore.js';
 import { redactSecretsInText } from './redact.js';
 import {
+  extractTldr,
   isProveOnePagerName,
   isSessionPackageDirName,
   isSharePackageDirName,
@@ -96,6 +97,13 @@ export interface GateSummary {
   sharePackages: string[];
   reason: string | null;
   receipts: Array<{ path: string; verdict: 'pass' | 'fail'; sha256: string | null; message: string | null }>;
+  /** Newest receipt a reviewer should open. Omitted when no receipt was read. */
+  review?: {
+    path: string;
+    tldr: string | null;
+    whatToReview: string[];
+    files: string[];
+  };
   /** Set only when a policy pack was evaluated. Omitted otherwise. */
   policyPacks?: string[];
   policyPackHits?: PolicyPackHit[];
@@ -558,6 +566,7 @@ export function evaluateGate(cwd: string, opts: PrSummaryOptions): GateSummary {
   }
 
   const exitCode: 0 | 2 = failed ? 2 : 0;
+  const review = reviewFromNewest(cwd, files);
   return {
     ok: exitCode === 0,
     exitCode,
@@ -574,9 +583,65 @@ export function evaluateGate(cwd: string, opts: PrSummaryOptions): GateSummary {
     sharePackages: findSharePackages(cwd, files.filter((file) => file.endsWith('.md'))),
     reason: reason ? clip(reason, 500) : null,
     receipts: rows,
+    ...(review ? { review } : {}),
     ...(policyPacks !== undefined
       ? { policyPacks, policyPackHits: policyPackHits ?? [], policyDenied: Boolean(policyDenied) }
       : {}),
+  };
+}
+
+function reviewFromNewest(
+  cwd: string,
+  files: string[],
+): GateSummary['review'] | undefined {
+  let newest = '';
+  let newestMtime = -1;
+  for (const file of files) {
+    if (!file.endsWith('.md')) continue;
+    let mtime = 0;
+    try {
+      mtime = statSync(file).mtimeMs;
+    } catch {
+      continue;
+    }
+    if (mtime >= newestMtime) {
+      newestMtime = mtime;
+      newest = file;
+    }
+  }
+  if (!newest) return undefined;
+  let markdown = '';
+  try {
+    markdown = readFileSync(newest, 'utf8');
+  } catch {
+    return undefined;
+  }
+  const whatToReview: string[] = [];
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
+  const start = lines.findIndex((line) => line === '## What to review');
+  if (start >= 0) {
+    for (let i = start + 1; i < lines.length && whatToReview.length < 8; i++) {
+      if (lines[i].startsWith('## ')) break;
+      const trimmed = lines[i].trim();
+      if (!trimmed || trimmed.startsWith('_')) continue;
+      whatToReview.push(trimmed.replace(/^\d+\.\s+/, ''));
+    }
+  }
+  const filesChanged: string[] = [];
+  const fileStart = lines.findIndex((line) => line === '## Files changed');
+  if (fileStart >= 0) {
+    for (let i = fileStart + 1; i < lines.length && filesChanged.length < 12; i++) {
+      if (lines[i].startsWith('## ')) break;
+      const match = lines[i].match(/^\|\s*[^|]+\s*\|\s*`([^`]*)`\s*\|/);
+      if (!match || match[1] === 'File') continue;
+      filesChanged.push(match[1]);
+    }
+  }
+  return {
+    path: displayPath(cwd, newest),
+    tldr: extractTldr(markdown),
+    whatToReview,
+    files: filesChanged,
   };
 }
 
@@ -626,6 +691,24 @@ export function renderSummaryMarkdown(summary: GateSummary): string {
     lines.push('**Hash-chain head:** none');
   }
   if (summary.reason) lines.push(`**Reason:** ${summary.reason}`);
+  if (summary.review) {
+    lines.push('');
+    lines.push('### What to review');
+    lines.push('');
+    lines.push(`**Receipt:** \`${summary.review.path}\``);
+    if (summary.review.tldr) lines.push(`**TL;DR:** ${summary.review.tldr}`);
+    lines.push('');
+    if (!summary.review.whatToReview.length) {
+      lines.push('_Nothing flagged._');
+    } else {
+      for (const line of summary.review.whatToReview) lines.push(`- ${line}`);
+    }
+    if (summary.review.files.length) {
+      lines.push('');
+      lines.push('**Files:**');
+      for (const file of summary.review.files) lines.push(`- \`${file}\``);
+    }
+  }
   lines.push('');
   lines.push('### Receipts');
   lines.push('');

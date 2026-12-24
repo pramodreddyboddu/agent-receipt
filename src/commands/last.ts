@@ -111,15 +111,16 @@ export function cmdLast(cwd: string, opts: LastOptions = {}): string {
       continue;
     }
     if (!inBody) continue;
-    if (line.startsWith('## Files changed') || line.startsWith('## Diff')) break;
+    if (line.startsWith('## Diff stat') || line.startsWith('## Risk findings') || line.startsWith('## Diff')) break;
     previewLines.push(line);
-    if (previewLines.length > 50) break;
+    if (previewLines.length > 80) break;
   }
   console.log(redactSecretsInText(previewLines.join('\n')).trimEnd());
   console.log('');
-  console.log(color.dim('Tip: agent-receipt history # list recent receipts'));
-  console.log(color.dim('     agent-receipt show    # full Markdown'));
-  console.log(color.dim('     agent-receipt verify  # integrity check'));
-  console.log(color.dim('     agent-receipt prove   # prove-this-run (not a signature)'));
+  console.log(color.dim('Tip: agent-receipt view     # review files, findings, and diffs'));
+  console.log(color.dim('     agent-receipt history  # list recent receipts'));
+  console.log(color.dim('     agent-receipt show     # full Markdown'));
+  console.log(color.dim('     agent-receipt verify   # integrity check'));
+  console.log(color.dim('     agent-receipt prove    # prove-this-run (not a signature)'));
   return path;
 }

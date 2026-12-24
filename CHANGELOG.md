@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.64] — 2026-12-24
+
+### Added
+
+- `agent-receipt view` opens on the review: What to review, risk findings, files with line counts, and capped diffs. The list is newest first, search matches file paths, and a session node opens that receipt. The page still redacts, still uses `textContent`, and still verifies the original bytes.
+- `pr-comment` adds a What to review section from the newest receipt: TL;DR, checklist, and files. `--json` includes the same `review` object.
+- Risk scanning reads the full diff even when the receipt stores a truncated hunk. A truncated stored diff is a low `diff-truncated` finding, so `--fail-on medium` stays about the change itself.
+- New risk codes: `jwt`, `database-url`, `slack-webhook`, `agent-config`, `cloud-config`, `workflow-pull-request-target`, `workflow-write-all`, `workflow-pipe-shell`, and `lockfile-git-dependency`. SSH key names include `id_ed25519`. `.env.*` and `.envrc` count as env files. Templates such as `.env.example` stay low.
+
+### Changed
+
+- `agent-receipt last` previews through the file list and points at `agent-receipt view`.
+- `init --cursor` tells the agent to run `wrap --redact`, then `agent-receipt view`.
+
+### Notes
+
+- Package version bumped to `1.0.64`.
+- No new runtime dependencies. Receipt and policy schemas are unchanged. This is not a certificate authority.
+
 ## [1.0.63] — 2026-12-19
 
 ### Changed

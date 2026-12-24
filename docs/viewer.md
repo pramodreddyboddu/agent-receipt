@@ -96,17 +96,22 @@ Stop the server with Ctrl+C.
 
 ## Pages
 
-The list shows time, agent, adapter, risk, exit, signed or unsigned, verify
-status, and policy-pack hits. Filters are agent, risk, signed, failed, and
-text search.
+The list shows time, agent, adapter, risk, failed, signed or unsigned, verify
+status, policy-pack hits, and the session message, newest first. Filters are agent, risk, signed,
+failed, and text search. Search also matches file paths. Arrow keys move the
+selection and Enter opens the receipt.
 
-A receipt shows commands, files touched, tool calls, the gate result, policy
-hits, Ed25519 signature status, keyless and in-toto presence (no
-certificates and no private keys), and the audit hash-chain position.
+A receipt shows the What to review checklist, risk findings, commits, files
+with line counts, capped diff hunks, tool calls, the gate result, policy
+hits, Ed25519 signature status (including whether the signature verified and
+is trusted), keyless and in-toto presence (no certificates and no private
+keys), and the audit hash-chain position. Diff text is the already-redacted
+receipt body, capped for the page. Verification still reads the original
+bytes.
 
 Linked receipts (v1.0.28 parent/child, v1.0.29 host labels) are a session
-tree. Host labels stay visible. A host string that is itself a secret is
-still masked.
+tree. Each node opens that receipt. Host labels stay visible. A host string
+that is itself a secret is still masked.
 
 Policy hits are the `## Policy packs` table already stamped on the receipt.
 Opening the viewer does not re-run the pack against the working tree.
